@@ -69,24 +69,29 @@ describe('preference document validation and conflict resolution', () => {
       .toEqual([[id('test.one')], [id('test.two')]])
   })
 
-  it('keeps Linux desktop and browser reservations', () => {
+  it('keeps Linux browser reservations while accepting scoped desktop bindings', () => {
     const platform = 'linux'
-    const check = (code: string, modifiers: readonly ('primary' | 'control' | 'alt' | 'shift' | 'meta')[], runtime: 'web' | 'desktop' = 'desktop') =>
+    const check = (code: string, modifiers: readonly ('primary' | 'control' | 'alt' | 'shift' | 'meta')[], runtime: 'web' | 'desktop' = 'web') =>
       bindingIssue(normalizeBinding({ code, modifiers }, platform), runtime, platform)
+    // Scoped interception admits reserved combinations and bare keys in the desktop shell on Linux.
+    for (const code of ['KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyY', 'KeyQ', 'Tab', 'Escape', 'Space', 'Enter', 'F4', 'KeyL']) {
+      expect(check(code, ['primary'], 'desktop')).toBeNull()
+      expect(check(code, ['meta', 'control'], 'desktop')).toBeNull()
+    }
     for (const code of ['KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyY', 'KeyQ', 'Tab', 'Escape', 'Space', 'Enter']) expect(check(code, ['primary'])).toBe('reserved')
-    expect(check('KeyA', ['primary', 'shift'])).toBeNull()
+    expect(check('KeyA', ['primary', 'shift'], 'desktop')).toBeNull()
     expect(check('KeyA', ['primary'])).toBe('reserved')
     expect(check('KeyJ', [])).toBe('modifier-required')
     expect(check('KeyJ', ['shift'])).toBe('modifier-required')
-    expect(check('KeyJ', ['primary'])).toBeNull()
-    for (const code of ['KeyN', 'KeyP', 'KeyW', 'KeyR', 'KeyO', 'KeyJ']) expect(check(code, ['primary'], 'web')).toBe('unsupported-browser')
-    for (const code of ['Comma', 'Period']) expect(check(code, ['primary', 'shift'], 'web')).toBeNull()
-    expect(check('Slash', ['primary'], 'web')).toBeNull()
-    expect(check('F4', ['alt'], 'desktop')).toBe('reserved')
-    expect(check('KeyL', ['meta', 'control'], 'desktop')).toBe('reserved')
+    expect(check('KeyJ', ['primary'], 'desktop')).toBeNull()
+    for (const code of ['KeyN', 'KeyP', 'KeyW', 'KeyR', 'KeyO', 'KeyJ']) expect(check(code, ['primary'])).toBe('unsupported-browser')
+    for (const code of ['Comma', 'Period']) expect(check(code, ['primary', 'shift'])).toBeNull()
+    expect(check('Slash', ['primary'])).toBeNull()
+    expect(check('F4', ['alt'])).toBe('reserved')
+    expect(check('KeyL', ['meta', 'control'])).toBe('reserved')
   })
 
-  it.each(['macos', 'windows'] as const)('accepts %s desktop editing and system combinations, and single keys', (platform) => {
+  it.each(['macos', 'windows', 'linux'] as const)('accepts %s desktop editing and system combinations, and single keys', (platform) => {
     for (const [code, modifiers] of [
       ...['KeyC', 'KeyV', 'KeyX', 'KeyZ', 'KeyY', 'KeyA', 'KeyQ', 'KeyH', 'Tab', 'Space'].map(code => [code, ['primary']] as const),
       ['KeyC', ['control']], ['KeyX', ['control']], ['KeyN', ['shift']], ['Tab', ['control']], ['Tab', ['shift']],
@@ -102,7 +107,7 @@ describe('preference document validation and conflict resolution', () => {
   })
 
   it.each([
-    ['web', 'macos'], ['web', 'windows'], ['desktop', 'macos'], ['desktop', 'windows'],
+    ['web', 'macos'], ['web', 'windows'], ['desktop', 'macos'], ['desktop', 'windows'], ['desktop', 'linux'],
   ] as const)('accepts three and four distinct modifiers in %s on %s and still detects conflicts', (runtime, platform) => {
     for (const modifiers of [
       ['control', 'alt', 'shift'], ['control', 'alt', 'meta'], ['control', 'shift', 'meta'],
@@ -177,10 +182,6 @@ describe('preference document validation and conflict resolution', () => {
       'web:windows': primary('KeyN'),
       'web:linux': primary('KeyN'),
     } }],
-    [{ ...definitions[0], defaults: {
-      'desktop:macos': primary('KeyC'),
-      'desktop:windows': primary('KeyC'),
-      'desktop:linux': primary('KeyC'),
-    } }]]) expect(() => parseShortcutDefinitions(value)).toThrow()
+    [{ ...definitions[0], defaults: { 'desktop:linux': { code: 'MetaLeft', modifiers: [] } } }]]) expect(() => parseShortcutDefinitions(value)).toThrow()
   })
 })

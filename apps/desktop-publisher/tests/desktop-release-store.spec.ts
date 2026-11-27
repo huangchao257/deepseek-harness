@@ -1,6 +1,6 @@
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, expect, it } from 'vitest'
 import { retainDesktopRelease, retainedDesktopPath, verifyRetainedDesktopRelease, type DesktopRetainedSource } from '@deepseek-ai/dsh-desktop-publisher/desktop-release-store.ts'
 
@@ -31,6 +31,18 @@ it('retains independent attempts after source removal and rejects replacing an e
   const manifest = await verifyRetainedDesktopRelease(root, '100', '1')
   expect(manifest.source).toEqual(source)
   expect(await readFile(join(first, 'installer.exe'), 'utf8')).toBe('signed installer fixture')
+})
+
+it('retains a linux-x64 source qualified as released', async () => {
+  const { root, file, source } = await fixture()
+  const appImage = join(dirname(file), 'installer.AppImage')
+  await writeFile(appImage, 'released AppImage fixture')
+  const linux: DesktopRetainedSource = { ...source, runnerName: 'linux-runner', target: 'linux-x64', qualification: 'released' }
+  await retainDesktopRelease(root, linux, [appImage])
+  const manifest = await verifyRetainedDesktopRelease(root, linux.runId, linux.attempt)
+  expect(manifest.source).toEqual(linux)
+  expect(manifest.files.map(entry => entry.name)).toEqual(['installer.AppImage'])
+  expect(await readFile(join(root, '100', '1', 'installer.AppImage'), 'utf8')).toBe('released AppImage fixture')
 })
 
 it('detects changed bytes even when file length is unchanged', async () => {

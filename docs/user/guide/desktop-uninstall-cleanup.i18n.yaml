@@ -3,14 +3,14 @@
 # After editing either side, bring the other along and re-record with:
 #   pnpm run verify-translation-pairing --write docs/user/guide/desktop-uninstall-cleanup.md
 /uninstall-dsh-desktop:
-  en: bbd616011b211905
-  zh: 93b6146e97d9bb88
+  en: 16ce4c2b68105141
+  zh: 954f5a9b21c32d5f
 /uninstall-dsh-desktop/1-uninstall-the-app:
-  en: 6ba6b5bc4153c3cd
-  zh: 36712b216d118155
+  en: 4ef28c6e5682d2e2
+  zh: e01e878e5513bdc3
 /uninstall-dsh-desktop/2-clean-up-local-data:
-  en: 459985c888cb631c
-  zh: 30771182f880e27b
+  en: 00e97744cdd15729
+  zh: b16726ea79ebebc8
 /uninstall-dsh-desktop/3-verify-cleanup:
   en: 396bdba7cd24b278
   zh: 2488dc9721081aee

@@ -5,14 +5,20 @@ import { fileURLToPath } from 'node:url'
 import { expect, it } from 'vitest'
 import { readDesktopPublishConfig, type DesktopPublishConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-publish-config.ts'
 
-for (const platform of ['macos', 'windows'] as const) {
+for (const platform of ['macos', 'windows', 'linux'] as const) {
   for (const preset of ['test', 'production'] as const) {
     it(`accepts the ${platform} ${preset} template after machine paths are supplied`, async () => {
       const path = fileURLToPath(new URL(`../config/publishing/${platform}/${preset}.json.example`, import.meta.url))
       const template = JSON.parse(await readFile(path, 'utf8')) as DesktopPublishConfig
       const paths = platform === 'windows' ? win32 : posix
       expect(paths.isAbsolute(template.credentialsFile)).toBe(true)
-      expect(template[platform === 'macos' ? 'macOS' : 'windows']).toBeDefined()
+      if (platform === 'linux') {
+        // Linux packaging owns no machine-local signing block.
+        expect(template.macOS).toBeUndefined()
+        expect(template.windows).toBeUndefined()
+      } else {
+        expect(template[platform === 'macos' ? 'macOS' : 'windows']).toBeDefined()
+      }
       expect(Object.hasOwn(template, 'secretId')).toBe(false)
       expect(Object.hasOwn(template, 'secretKey')).toBe(false)
       if (preset === 'production') expect(paths.isAbsolute(template.githubApp?.privateKeyFile ?? '')).toBe(true)

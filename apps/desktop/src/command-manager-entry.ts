@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { CommandInstallationError, inspectFileCommand, installFileCommand, removeFileCommand } from './command-installation.ts'
+import { desktopCommandDestination, desktopCommandSupportDirectory, generateDesktopCommandLauncher, removeGeneratedDesktopCommandLauncher } from './command-launcher.ts'
 
 const [operation, expected] = process.argv.slice(2)
 const fingerprint = expected ?? ''
@@ -20,6 +21,20 @@ try {
     const state = operation === 'inspect' ? await inspectFileCommand(options)
       : operation === 'install' ? await installFileCommand(options, fingerprint) : await removeFileCommand(options, fingerprint)
     process.stdout.write(JSON.stringify({ ok: true, state }) + '\n')
+  } else if (process.platform === 'linux') {
+    const options = {
+      destination: desktopCommandDestination(),
+      launcher: join(desktopCommandSupportDirectory(), 'dsh'),
+      // Node's link() does not follow symlinks on Linux; the linkat helper is macOS-only hardening.
+      linkHelper: '',
+    }
+    // The launcher resolves the running install layout, so every install or repair regenerates it first.
+    if (operation === 'install') await generateDesktopCommandLauncher(resources, process.env)
+    const state = operation === 'inspect' ? await inspectFileCommand(options)
+      : operation === 'install' ? await installFileCommand(options, fingerprint) : await removeFileCommand(options, fingerprint)
+    // The generated script is this install's own file; removing the public command no longer needs it.
+    if (operation === 'remove') await removeGeneratedDesktopCommandLauncher(options.launcher)
+    process.stdout.write(JSON.stringify({ ok: true, state }) + '\n')
   } else if (process.platform === 'win32') {
     const systemRoot = process.env.SystemRoot ?? process.env.WINDIR
     if (systemRoot === undefined) throw new CommandInstallationError('ENOENT', 'Windows system directory is unavailable.')
@@ -34,7 +49,7 @@ try {
     child.stdin.end(JSON.stringify({ operation, expected, directory: join(resources, 'runtime', 'cli', 'bin') }))
     process.exitCode = await exited ?? 1
   } else {
-    throw new CommandInstallationError('EUNSUPPORTED', 'Command installation is supported on macOS and Windows.')
+    throw new CommandInstallationError('EUNSUPPORTED', 'Command installation is supported on macOS, Windows and Linux.')
   }
 } catch (error) {
   // osascript preserves stdout only when the command exits successfully; the response owns operation failures.

@@ -60,15 +60,24 @@ export function createEnginePackageResolver(kitEntry: string | URL): EnginePacka
       manifest = fromKit.resolve(`${name}/package.json`)
     } catch (error) {
       if (error instanceof Error && 'code' in error && error.code === 'MODULE_NOT_FOUND') {
-        const installed = (fromKit.resolve.paths(name) ?? []).some(directory =>
-          lstatSync(join(directory, name), { throwIfNoEntry: false }) !== undefined,
-        )
-        if (installed) throw new Error(`Installed LibreOfficeKit package is incomplete: ${name}. Reinstall the package.`, { cause: error })
+        if ((fromKit.resolve.paths(name) ?? []).some(directory => packageEntryExists(join(directory, name)))) {
+          throw new Error(`Installed LibreOfficeKit package is incomplete: ${name}. Reinstall the package.`, { cause: error })
+        }
       }
       throw error
     }
     return name === '@deepseek-ai/libreoffice-kit-wasm' ? manifest : unpackedPath(manifest)
   }
+}
+
+/**
+ * Whether a package entry is present on disk.
+ * @param path - Absolute package directory to inspect.
+ * @returns true when the entry exists. Electron's ASAR file system reports absent entries as `null`
+ * where Node reports `undefined`; both count as absent.
+ */
+function packageEntryExists(path: string): boolean {
+  return lstatSync(path, { throwIfNoEntry: false }) != null
 }
 
 type EntryLookup = { readonly kind: 'found'; readonly entry: string } | { readonly kind: 'missing'; readonly error: unknown }

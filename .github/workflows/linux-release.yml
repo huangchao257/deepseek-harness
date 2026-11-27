@@ -1,0 +1,103 @@
+name: Release Desktop · Linux
+
+on:
+  push:
+    tags:
+      - 'dsh-v[0-9]+.[0-9]+.[0-9]+*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '要发布的版本号（例如 0.2.3）'
+        type: string
+        required: true
+      update_channel:
+        description: '升级通道：nightly 或 stable'
+        type: choice
+        options: [nightly, stable]
+        default: nightly
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: linux-desktop-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    env:
+      DSH_DESKTOP_TARGET_PLATFORM: linux
+      DSH_DESKTOP_TARGET_ARCH: x64
+      DSH_DESKTOP_UPDATE_PROVIDER: github
+      DSH_DESKTOP_UPDATE_CHANNEL: ${{ inputs.update_channel || 'nightly' }}
+      DSH_DESKTOP_GITHUB_OWNER: ${{ github.repository_owner }}
+      DSH_DESKTOP_GITHUB_REPO: ${{ github.event.repository.name }}
+      DSH_DESKTOP_APP_ID: com.deepseek.harness
+      DSH_TELEMETRY_DISABLED: '1'
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: https://policy-check.invalid
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: '{"allowedAuthOrigins":["https://login.example.com"]}'
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          clean: true
+
+      - uses: actions/setup-node@v7.0.0
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v5.0.0
+
+      - name: Install locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Resolve release version
+        id: version
+        run: |
+          if [[ -n "${{ inputs.version }}" ]]; then
+            echo "version=${{ inputs.version }}" >> "$GITHUB_OUTPUT"
+          else
+            tag="${GITHUB_REF#refs/tags/dsh-v}"
+            echo "version=${tag}" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build AppImage and deb with the GitHub update provider
+        env:
+          PACKAGE_VERSION: ${{ steps.version.outputs.version }}
+        run: pnpm run package:desktop:linux:x64 --build-version "$PACKAGE_VERSION"
+
+      - name: Collect release assets
+        id: assets
+        run: |
+          version="${{ steps.version.outputs.version }}"
+          artifacts=".desktop-build/targets/linux-x64/artifacts"
+          base="deepseek-harness-${version}-linux-x64"
+          channel="${{ env.DSH_DESKTOP_UPDATE_CHANNEL }}"
+          # Copy AppImage, deb, and channel yml to a staging directory for the release upload.
+          staging="$(mktemp -d)"
+          cp "${artifacts}/${base}.AppImage" "$staging/"
+          cp "${artifacts}/${base}.deb" "$staging/"
+          cp "${artifacts}/${channel}-linux.yml" "$staging/"
+          echo "directory=$staging" >> "$GITHUB_OUTPUT"
+          echo "appimage=${base}.AppImage" >> "$GITHUB_OUTPUT"
+          echo "deb=${base}.deb" >> "$GITHUB_OUTPUT"
+          echo "yml=${channel}-linux.yml" >> "$GITHUB_OUTPUT"
+          ls -la "$staging"
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.event.ref || format('dsh-v{0}', inputs.version) }}
+          name: DeepSeek Harness Desktop ${{ steps.version.outputs.version }}
+          draft: false
+          prerelease: ${{ contains(steps.version.outputs.version, '-') }}
+          files: |
+            ${{ steps.assets.outputs.directory }}/${{ steps.assets.outputs.appimage }}
+            ${{ steps.assets.outputs.directory }}/${{ steps.assets.outputs.deb }}
+            ${{ steps.assets.outputs.directory }}/${{ steps.assets.outputs.yml }}
+          generate_release_notes: true

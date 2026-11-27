@@ -50,6 +50,8 @@ describe('desktop build commit', () => {
 describe('desktop toolchain preflight', () => {
   it('passes on a host that can read archives', async () => {
     expect(await probeDesktopToolchain('darwin', {})).toEqual([])
+    // Linux adds no platform probe: the AppImage and deb targets build through electron-builder's bundled tools.
+    expect(await probeDesktopToolchain('linux', {})).toEqual([])
   })
 
   it('reports the archive reader when it cannot run', async () => {

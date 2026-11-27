@@ -44,14 +44,18 @@ export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(
   const target = resolveDesktopBuildTarget(env)
   const runnerLabel = resolveDesktopRetentionRunner(env)
   const windows = target === 'win-x64'
-  const platform = windows ? 'win32' : 'darwin'
+  const linux = target === 'linux-x64'
+  const platform = windows ? 'win32' : linux ? 'linux' : 'darwin'
   const settings = loadDesktopPackageEnvironment(platform, env, appRoot, { unsigned: true })
   const preset = settings.DSH_PACKAGING_PRESET
   if (preset !== 'test' && preset !== 'production') throw new Error('desktop retention: a machine preset is required')
+  // Each workflow carries only its platform's selection input: Windows signing, macOS notarization, Linux unsigned mode.
   if (windows && !['signed', 'unsigned'].includes(env.PACKAGE_SIGNING ?? '')) throw new Error('desktop retention: invalid signing selection')
-  if (!windows && !['true', 'false'].includes(env.PACKAGE_SKIP_NOTARIZATION ?? '')) throw new Error('desktop retention: invalid notarization selection')
+  if (!windows && !linux && !['true', 'false'].includes(env.PACKAGE_SKIP_NOTARIZATION ?? '')) throw new Error('desktop retention: invalid notarization selection')
+  if (linux && !['true', 'false'].includes(env.PACKAGE_UNSIGNED ?? '')) throw new Error('desktop retention: invalid unsigned selection')
   const qualification = windows ? (env.PACKAGE_SIGNING === 'signed' ? 'signed' : 'unsigned')
-    : (env.PACKAGE_SKIP_NOTARIZATION === 'true' ? 'unnotarized' : 'notarized')
+    : linux ? (env.PACKAGE_UNSIGNED === 'true' ? 'unsigned' : 'released')
+      : (env.PACKAGE_SKIP_NOTARIZATION === 'true' ? 'unnotarized' : 'notarized')
   const product: { version: string } = JSON.parse(await readFile(join(appRoot, 'package.json'), 'utf8'))
   const version = validateDesktopBuildVersion(required(env, 'PACKAGE_VERSION'), product.version)
   const source: DesktopRetainedSource = {
@@ -70,9 +74,13 @@ export async function retainDesktopCi(env: NodeJS.ProcessEnv, appRoot = resolve(
     ? join(paths.root, mode) : join(appRoot, '.desktop-build', 'targets', target, mode)
   const base = `deepseek-harness-${version}-${windows ? 'win-x64' : target}`
   const debugSuffix = qualification === 'unnotarized' ? '-unnotarized' : qualification === 'unsigned' ? '-unsigned' : ''
-  const names = windows ? [`${base}${debugSuffix}.exe`] : [`${base}${debugSuffix}.dmg`, `${base}${debugSuffix}.zip`]
-  if (qualification === 'signed' || qualification === 'notarized') {
-    names.push(`${base}.${windows ? 'exe' : 'zip'}.blockmap`, desktopBuildRecordFilename(target), desktopUpdateMetadataFilename(version, platform, source.channel))
+  const names = windows ? [`${base}${debugSuffix}.exe`] : linux
+    ? [`${base}${debugSuffix}.AppImage`, `${base}${debugSuffix}.deb`]
+    : [`${base}${debugSuffix}.dmg`, `${base}${debugSuffix}.zip`]
+  if (qualification === 'signed' || qualification === 'notarized' || qualification === 'released') {
+    // The AppImage embeds its differential block map, so no separate block map file is retained for Linux.
+    names.push(...linux ? [] : [`${base}.${windows ? 'exe' : 'zip'}.blockmap`],
+      desktopBuildRecordFilename(target), desktopUpdateMetadataFilename(version, platform, source.channel))
   }
   const retained = await retainDesktopRelease(desktopReleasesRoot(env), source, names.map(name => join(artifacts, name)))
   if (env.GITHUB_OUTPUT) await appendFile(env.GITHUB_OUTPUT, `directory=${retained}\nrunner=${runnerLabel}\nrunner-name=${source.runnerName}\nattempt=${source.attempt}\n`)

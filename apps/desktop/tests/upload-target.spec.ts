@@ -90,6 +90,16 @@ describe('cache-only submission command', () => {
     }))
   })
 
+  it('submits a linux purge for the fixed AppImage object', async () => {
+    await uploadDesktopTarget(['--latest', '--purge-only', 'linux-x64'])
+    expect(createDesktopUploadPlan).not.toHaveBeenCalled()
+    expect(uploadDesktopRelease).not.toHaveBeenCalled()
+    expect(tagDesktopRelease).not.toHaveBeenCalled()
+    expect(purgeDesktopInstaller).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      publicUrl: 'https://download.deepseek.com/desktop/dsh-latest-linux-x64.AppImage',
+    }))
+  })
+
   it.each([[], ['win-x64', '--purge-only'], ['win-x64', '--latest', '--purge-only', '--job-id', 'job-1'], ['win-x64', '--latest', '--', '--purge-only']])('rejects invalid arguments %j before uploading', async (...args) => {
     await expect(uploadDesktopTarget(args)).rejects.toThrow()
     expect(uploadDesktopRelease).not.toHaveBeenCalled()
@@ -137,7 +147,21 @@ describe('cache-only submission command', () => {
     try {
       await runDesktopUploadCommand([])
       expect(stderr).toHaveBeenCalledWith(expect.stringContaining('Usage:'))
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('targets: mac-arm64, mac-x64, win-x64, linux-x64'))
       expect(stderr).not.toHaveBeenCalledWith(expect.stringContaining('record directory'))
+    } finally {
+      process.exitCode = previousExitCode
+    }
+  })
+
+  it('rejects an unsupported target by naming every supported one', async () => {
+    const previousExitCode = process.exitCode
+    const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true)
+    try {
+      await runDesktopUploadCommand(['linux-x86'])
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('expected mac-arm64, mac-x64, win-x64, linux-x64'))
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('targets: mac-arm64, mac-x64, win-x64, linux-x64'))
+      expect(process.exitCode).toBe(1)
     } finally {
       process.exitCode = previousExitCode
     }

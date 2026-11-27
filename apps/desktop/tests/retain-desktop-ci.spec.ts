@@ -12,7 +12,7 @@ import { prepareDesktopPublication } from '../scripts/publish-desktop-ci.ts'
 const roots: string[] = []
 afterEach(async () => { await Promise.all(roots.splice(0).map(root => rm(root, { recursive: true, force: true }))) })
 
-async function retainedFixture(target: 'win-x64' | 'mac-x64' | 'mac-arm64', qualification: 'unsigned' | 'signed' | 'notarized' | 'unnotarized') {
+async function retainedFixture(target: 'win-x64' | 'mac-x64' | 'mac-arm64' | 'linux-x64', qualification: 'unsigned' | 'signed' | 'notarized' | 'unnotarized' | 'released') {
   const root = await mkdtemp(join(tmpdir(), 'retain-ci-'))
   roots.push(root)
   const appRoot = join(root, 'checkout')
@@ -23,15 +23,27 @@ async function retainedFixture(target: 'win-x64' | 'mac-x64' | 'mac-arm64', qual
   await mkdir(join(config, 'presets'), { recursive: true })
   await writeFile(join(appRoot, 'package.json'), '{"version":"1.0.0"}')
   await writeFile(join(config, 'presets/test.env'), `DSH_DESKTOP_AUTO_UPDATE_ENV=test\nDOWNLOAD_TEST_RELEASE_ID=${'a'.repeat(32)}\n`)
-  const names = debug ? (target === 'win-x64' ? [`deepseek-harness-1.0.0-win-x64-${qualification}.exe`]
-    : [`deepseek-harness-1.0.0-${target}-${qualification}.dmg`, `deepseek-harness-1.0.0-${target}-${qualification}.zip`]) : target === 'win-x64'
-    ? ['deepseek-harness-1.0.0-win-x64.exe', 'deepseek-harness-1.0.0-win-x64.exe.blockmap', 'win-x64-release.json', 'nightly.yml']
-    : [`deepseek-harness-1.0.0-${target}.dmg`, `deepseek-harness-1.0.0-${target}.zip`, `deepseek-harness-1.0.0-${target}.zip.blockmap`, `${target}-release.json`, 'nightly-mac.yml']
+  const names = debug
+    ? (target === 'win-x64'
+      ? [`deepseek-harness-1.0.0-win-x64-${qualification}.exe`]
+      : target === 'linux-x64'
+        ? ['deepseek-harness-1.0.0-linux-x64-unsigned.AppImage', 'deepseek-harness-1.0.0-linux-x64-unsigned.deb']
+        : [`deepseek-harness-1.0.0-${target}-${qualification}.dmg`, `deepseek-harness-1.0.0-${target}-${qualification}.zip`])
+    : target === 'win-x64'
+      ? ['deepseek-harness-1.0.0-win-x64.exe', 'deepseek-harness-1.0.0-win-x64.exe.blockmap', 'win-x64-release.json', 'nightly.yml']
+      : target === 'linux-x64'
+        // The AppImage embeds its differential block map, so no separate block map file exists.
+        ? ['deepseek-harness-1.0.0-linux-x64.AppImage', 'deepseek-harness-1.0.0-linux-x64.deb', 'linux-x64-release.json', 'nightly-linux.yml']
+        : [`deepseek-harness-1.0.0-${target}.dmg`, `deepseek-harness-1.0.0-${target}.zip`, `deepseek-harness-1.0.0-${target}.zip.blockmap`, `${target}-release.json`, 'nightly-mac.yml']
   await Promise.all(names.map(name => writeFile(join(artifacts, name), `fixture ${name}`)))
   const env = {
-    DSH_DESKTOP_RELEASES_DIR: '', DSH_PACKAGING_CONFIG_DIR: config, DSH_PACKAGING_PRESET: 'test', DSH_DESKTOP_TARGET_PLATFORM: target === 'win-x64' ? 'win32' : 'darwin',
+    DSH_DESKTOP_RELEASES_DIR: '', DSH_PACKAGING_CONFIG_DIR: config, DSH_PACKAGING_PRESET: 'test', DSH_DESKTOP_TARGET_PLATFORM: target === 'win-x64' ? 'win32' : target === 'linux-x64' ? 'linux' : 'darwin',
     DSH_DESKTOP_TARGET_ARCH: target === 'mac-arm64' ? 'arm64' : 'x64', PACKAGE_SOURCE_REF: 'master', PACKAGE_SOURCE_SHA: 'b'.repeat(40), PACKAGE_VERSION: '1.0.0',
-    PACKAGE_SIGNING: qualification === 'unsigned' ? 'unsigned' : 'signed', PACKAGE_SKIP_NOTARIZATION: qualification === 'unnotarized' ? 'true' : 'false', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2',
+    // Each packaging workflow sets only its platform's selection input.
+    ...(target === 'win-x64' ? { PACKAGE_SIGNING: qualification === 'unsigned' ? 'unsigned' : 'signed' } : {}),
+    ...(target === 'linux-x64' ? { PACKAGE_UNSIGNED: qualification === 'unsigned' ? 'true' : 'false' } : {}),
+    ...(target !== 'win-x64' && target !== 'linux-x64' ? { PACKAGE_SKIP_NOTARIZATION: qualification === 'unnotarized' ? 'true' : 'false' } : {}),
+    GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2',
     GITHUB_STEP_SUMMARY: join(root, 'summary.md'),
     DESKTOP_PUBLISH_RUNNERS: JSON.stringify({ dedicated: { label: 'dsh-dedicated', target: [target] } }),
     GITHUB_REPOSITORY: 'owner/repository', GITHUB_SHA: 'b'.repeat(40), RUNNER_NAME: 'dedicated',
@@ -97,6 +109,7 @@ it.each(['../escape.zip', '-option.zip', 'missing-extension', 'missing-output'])
 
 it.each([
   ['mac-arm64', 'notarized'], ['mac-x64', 'notarized'], ['mac-x64', 'unnotarized'], ['win-x64', 'signed'], ['mac-arm64', 'unnotarized'], ['win-x64', 'unsigned'],
+  ['linux-x64', 'released'], ['linux-x64', 'unsigned'],
 ] as const)('retains the complete %s %s release without signing or upload credentials', async (target, qualification) => {
   const { debug, names, env, archiveEnv } = await retainedFixture(target, qualification)
   await verifyDesktopArchive(archiveEnv)
@@ -180,4 +193,24 @@ it('rejects unsupported archive arguments without emitting upload paths', async 
   expect(result.status).toBe(1)
   expect(result.stderr).toContain('desktop archival: usage: archive-desktop-ci.ts [--split-macos]')
   await expect(readFile(output)).rejects.toMatchObject({ code: 'ENOENT' })
+})
+
+it('rejects an invalid Linux unsigned selection before retaining anything', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'retain-ci-'))
+  roots.push(root)
+  const appRoot = join(root, 'checkout')
+  const config = join(root, 'packaging')
+  await mkdir(join(appRoot, '.desktop-build', 'targets', 'linux-x64', 'artifacts'), { recursive: true })
+  await mkdir(join(config, 'presets'), { recursive: true })
+  await writeFile(join(appRoot, 'package.json'), '{"version":"1.0.0"}')
+  await writeFile(join(config, 'presets/test.env'), `DSH_DESKTOP_AUTO_UPDATE_ENV=test\nDOWNLOAD_TEST_RELEASE_ID=${'a'.repeat(32)}\n`)
+  await expect(retainDesktopCi({
+    DSH_DESKTOP_RELEASES_DIR: '', DSH_PACKAGING_CONFIG_DIR: config, DSH_PACKAGING_PRESET: 'test',
+    DSH_DESKTOP_TARGET_PLATFORM: 'linux', DSH_DESKTOP_TARGET_ARCH: 'x64',
+    PACKAGE_SOURCE_REF: 'master', PACKAGE_SOURCE_SHA: 'b'.repeat(40), PACKAGE_VERSION: '1.0.0',
+    PACKAGE_UNSIGNED: 'maybe', GITHUB_RUN_ID: '123', GITHUB_RUN_ATTEMPT: '2',
+    GITHUB_STEP_SUMMARY: join(root, 'summary.md'),
+    DESKTOP_PUBLISH_RUNNERS: JSON.stringify({ dedicated: { label: 'dsh-dedicated', target: 'linux-x64' } }),
+    GITHUB_REPOSITORY: 'owner/repository', GITHUB_SHA: 'b'.repeat(40), RUNNER_NAME: 'dedicated',
+  }, appRoot)).rejects.toThrow('invalid unsigned selection')
 })

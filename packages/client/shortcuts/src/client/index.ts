@@ -67,8 +67,9 @@ export default class ShortcutsService extends Service implements Shortcuts {
     }, 'shortcuts: preferences')
     this.syncDefinitions()
     ctx.effect(() => {
+      // Every desktop platform installs scoped key handling when the shell keyboard bridge exists.
       const off = installKeyboard(window, this.registry, (input) => { this.fixedInput(input) },
-        keyboard !== undefined && (this.platform === 'macos' || this.platform === 'windows'))
+        keyboard !== undefined)
       return () => { off(); this.fixedListeners.clear() }
     }, 'shortcuts: keyboard')
     ctx.effect(() => ctx.locale.subscribe(() => { this.registry.refreshLabels() }), 'shortcuts: locale')

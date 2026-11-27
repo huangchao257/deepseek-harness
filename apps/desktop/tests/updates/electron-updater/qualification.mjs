@@ -20,16 +20,18 @@ async function main() {
   let version = '2.0.0'
   let payload = Buffer.from('inert channel-switch qualification payload')
   let sha512 = createHash('sha512').update(payload).digest('base64')
+  // AppImageUpdater resolves its file by extension, so the Linux feed names an AppImage artifact.
+  const inertFiles = process.platform === 'linux' ? ['inert.AppImage', 'inert.zip'] : ['inert.exe', 'inert.zip']
   const server = createServer((request, response) => {
     const path = request.url.split('?')[0]
     requests.push(path)
-    if (path === '/inert.exe' || path === '/inert.zip') {
+    if (inertFiles.some(name => path === `/${name}`)) {
       response.writeHead(200, { 'Content-Length': payload.length })
       response.end(payload)
       return
     }
     response.end(JSON.stringify({ version, stagingPercentage: percentage,
-      files: ['inert.exe', 'inert.zip'].map(url => ({ url, sha512, size: payload.length })) }))
+      files: inertFiles.map(url => ({ url, sha512, size: payload.length })) }))
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -42,7 +44,8 @@ async function main() {
     const adapter = { version: '1.0.0', name: 'channel-test', isPackaged: true,
       appUpdateConfigPath: config, userDataPath: root, baseCachePath: root,
       whenReady: async () => {}, quit: forbidden, relaunch: forbidden, onQuit: forbidden }
-    const Target = process.platform === 'darwin' ? updaterModule.MacUpdater : updaterModule.NsisUpdater
+    const Target = process.platform === 'darwin' ? updaterModule.MacUpdater
+      : process.platform === 'linux' ? updaterModule.AppImageUpdater : updaterModule.NsisUpdater
     const target = new Target(undefined, adapter)
     ownedUpdater = target
     target.logger = null
@@ -55,10 +58,11 @@ async function main() {
     target.on('error', () => {}) // Awaited check/download promises report failures.
     selectUpdateChannel(target, 'nightly')
     assert.ok((await target.checkForUpdates()).updateInfo)
-    assert.equal(requests.at(-1), `/nightly${process.platform === 'darwin' ? '-mac' : ''}.yml`)
+    const suffix = process.platform === 'darwin' ? '-mac' : process.platform === 'linux' ? '-linux' : ''
+    assert.equal(requests.at(-1), `/nightly${suffix}.yml`)
     selectUpdateChannel(target, 'stable')
     await target.checkForUpdates()
-    assert.equal(requests.at(-1), `/stable${process.platform === 'darwin' ? '-mac' : ''}.yml`)
+    assert.equal(requests.at(-1), `/stable${suffix}.yml`)
     assert.equal(target.allowDowngrade, false)
     assert.equal(target.allowPrerelease, true)
     for (const candidate of ['2.0.0-alpha.1', '2.0.0-rc.1', '2.0.0']) {

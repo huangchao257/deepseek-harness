@@ -83,6 +83,25 @@ export interface Config {
   probeTimeoutMs?: number
 }
 
+/**
+ * Map an archived Landlock launcher path to the physical copy beside the archive.
+ *
+ * A packaged Electron app must keep the extensionless launcher outside
+ * `app.asar` (the Desktop `asarUnpack` rule does), yet module resolution still
+ * reports the path inside the archive, and the OS cannot execute that path
+ * (ENOTDIR) — the probe then reads `unusable` and every workspace-write command
+ * fails closed. Paths without an `.asar` segment (a source checkout or a plain
+ * npm install) and archived paths with no unpacked sibling stay unchanged, so
+ * an absent backend still fails closed rather than running unconfined.
+ *
+ * @param resolved - the launcher path the module resolver reported.
+ * @returns the sibling unpacked path when it exists, otherwise `resolved`.
+ */
+export function unpackedLauncherPath(resolved: string): string {
+  const unpacked = resolved.replace(/\.asar(?=[\\/]|$)/u, '.asar.unpacked')
+  return unpacked !== resolved && existsSync(unpacked) ? unpacked : resolved
+}
+
 /** Probe whether `bwrap` can create the profile; the provider caches the bounded result. */
 function defaultProbeBwrap(timeoutMs: number): boolean {
   const probe = spawnSync('bwrap', [...bwrapProfileArgs({ mode: 'read-only', workspaceRoot: '/' }), '--', 'true'], {
@@ -593,9 +612,9 @@ export class LocalSandboxProvider extends SandboxProvider {
     }
   }
 
-  /** The Landlock launcher to probe and exec (test hook over the resolved one). */
+  /** The Landlock launcher to probe and exec (test hook over the resolved, unpacked one). */
   private landlockLauncher(): string {
-    return this.internals.landlockLauncher ?? landlockLauncherPath()
+    return this.internals.landlockLauncher ?? unpackedLauncherPath(landlockLauncherPath())
   }
 
   /** The `sandbox-exec` executable to probe and exec (test hook over the system one). */

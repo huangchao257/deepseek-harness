@@ -1,7 +1,7 @@
 /** Validate package-job success and route publication; attempt selection enforces run completion. */
 import { z } from 'zod'
 import { desktopPublishRunnersSchema, desktopPackageWorkflows } from './desktop-publish-targets.ts'
-import { desktopPublishQualificationError } from './desktop-publish-qualification.mjs'
+import { desktopExpectedQualification, desktopPublishQualificationError } from './desktop-publish-qualification.mjs'
 
 const positive = z.number().int().positive()
 const runSchema = z.object({
@@ -13,8 +13,8 @@ const requestSchema = z.object({ source: z.object({
   repository: z.string(), runId: z.string(), attempt: z.string(), commit: z.string().regex(/^[a-f0-9]{40}$/u),
   workflowCommit: z.string(), sourceRef: z.string().min(1),
   channel: z.enum(['nightly', 'stable']),
-  runnerName: z.string(), target: z.enum(['mac-arm64', 'mac-x64', 'win-x64']), preset: z.enum(['test', 'production']),
-  qualification: z.enum(['signed', 'notarized', 'unsigned', 'unnotarized']),
+  runnerName: z.string(), target: z.enum(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64']), preset: z.enum(['test', 'production']),
+  qualification: z.enum(['signed', 'notarized', 'released', 'unsigned', 'unnotarized']),
 }).refine(source => source.preset === 'test' || /^(?:master|dsh-v[0-9][0-9A-Za-z.-]*)$/u.test(source.sourceRef),
   'Production source must be master or dsh-v*') })
 const jobsSchema = z.array(z.object({ name: z.string(), runner_name: z.string().nullable(), conclusion: z.string().nullable() }))
@@ -28,7 +28,7 @@ export interface DesktopPublishRoute {
   readonly channel: 'nightly' | 'stable'
   readonly runnerName: string
   readonly runnerLabel: string
-  readonly target: 'mac-arm64' | 'mac-x64' | 'win-x64'
+  readonly target: 'mac-arm64' | 'mac-x64' | 'win-x64' | 'linux-x64'
   readonly preset: 'test' | 'production'
 }
 
@@ -54,7 +54,7 @@ export function resolveDesktopPublishRoute(
   if (run.repository.full_name !== repository || source.repository !== repository || run.path !== workflow
     || source.runId !== String(run.id) || source.attempt !== String(run.run_attempt)
     || source.workflowCommit !== run.head_sha
-    || source.qualification !== (source.target === 'win-x64' ? 'signed' : 'notarized')) {
+    || source.qualification !== desktopExpectedQualification(source.target)) {
     throw new Error('desktop publish: request does not match the successful packaging attempt')
   }
   const route = routes[source.runnerName]

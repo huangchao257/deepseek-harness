@@ -27,6 +27,7 @@ describe('production EdgeOne configuration', () => {
     expect(resolveDesktopPurgeConfig(environment, 'mac-arm64', url).publicUrl).toBe(url)
     expect(resolveDesktopPurgeConfig(environment, 'win-x64').publicUrl).toBe('https://download.deepseek.com/desktop/dsh-latest-windows-x64.exe')
     expect(resolveDesktopPurgeConfig(environment, 'mac-x64').publicUrl).toBe('https://download.deepseek.com/desktop/dsh-latest-macos-x64.dmg')
+    expect(resolveDesktopPurgeConfig(environment, 'linux-x64').publicUrl).toBe('https://download.deepseek.com/desktop/dsh-latest-linux-x64.AppImage')
   })
 })
 

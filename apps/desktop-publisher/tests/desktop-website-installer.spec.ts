@@ -18,17 +18,17 @@ async function fixture(target: DesktopPublishRoute['target'] = 'mac-arm64') {
   const bytes = Buffer.from('final installer bytes')
   const route: DesktopPublishRoute = { runId: '12', attempt: '1', commit: 'a'.repeat(40), sourceRef: 'master',
     channel: 'nightly', runnerName: 'mini', runnerLabel: 'dsh-mini', target, preset: 'production' }
-  const filename = `deepseek-harness-0.2.1-rc.5-${target}.${target === 'win-x64' ? 'exe' : 'dmg'}`
+  const filename = `deepseek-harness-0.2.1-rc.5-${target}.${target === 'win-x64' ? 'exe' : target === 'linux-x64' ? 'AppImage' : 'dmg'}`
   await writeFile(join(directory, filename), bytes)
   const manifest: DesktopRetainedManifest = { schemaVersion: 1, source: {
     runId: route.runId, attempt: route.attempt, commit: route.commit, sourceRef: route.sourceRef,
     channel: route.channel, runnerName: route.runnerName, target: route.target, preset: route.preset, repository: 'owner/repo', workflowCommit: route.commit, productVersion: '0.2.1', version: '0.2.1-rc.5',
-    testReleaseId: null, qualification: target === 'win-x64' ? 'signed' : 'notarized',
+    testReleaseId: null, qualification: target === 'win-x64' ? 'signed' : target === 'linux-x64' ? 'released' : 'notarized',
   }, files: [{ name: filename, size: bytes.length, sha512: createHash('sha512').update(bytes).digest('base64') }] }
   return { directory, bytes, route, manifest }
 }
 
-it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('accepts only the final %s installer without any update files or current checkout version', async (target) => {
+it.each(['mac-arm64', 'mac-x64', 'win-x64', 'linux-x64'] as const)('accepts only the final %s installer without any update files or current checkout version', async (target) => {
   const f = await fixture(target)
   f.manifest = { ...f.manifest, files: [...f.manifest.files,
     { name: 'missing-update.zip', size: 1, sha512: 'unused' }, { name: 'nightly.yml', size: 1, sha512: 'unused' }] }
@@ -36,6 +36,24 @@ it.each(['mac-arm64', 'mac-x64', 'win-x64'] as const)('accepts only the final %s
   try {
     expect(installer.plan.version).toBe('0.2.1-rc.5')
     expect(installer.plan.artifacts).toHaveLength(1)
+    expect(installer.digest).toEqual({ size: f.bytes.length, sha512: f.manifest.files[0]!.sha512 })
+  } finally { await installer.handle.close() }
+})
+
+it('publishes the released linux AppImage at its fixed website object', async () => {
+  const f = await fixture('linux-x64')
+  const installer = await prepareWebsiteInstaller(f.directory, f.manifest, f.route, 'owner/repo', 'production-123')
+  try {
+    expect(installer.plan.version).toBe('0.2.1-rc.5')
+    expect(installer.plan.publicUrl).toBe('https://download.deepseek.com/desktop/dsh-latest-linux-x64.AppImage')
+    expect(installer.plan.artifacts).toHaveLength(1)
+    expect(installer.plan.artifacts[0]).toMatchObject({
+      filename: 'deepseek-harness-0.2.1-rc.5-linux-x64.AppImage',
+      key: 'desktop/dsh-latest-linux-x64.AppImage',
+      contentType: 'application/vnd.appimage',
+      channelMetadata: false,
+    })
+    expect(installer.contentDisposition).toBe('attachment; filename="deepseek-harness-0.2.1-rc.5-linux-x64.AppImage"')
     expect(installer.digest).toEqual({ size: f.bytes.length, sha512: f.manifest.files[0]!.sha512 })
   } finally { await installer.handle.close() }
 })

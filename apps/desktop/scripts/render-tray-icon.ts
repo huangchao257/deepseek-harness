@@ -16,11 +16,15 @@ import sharp from 'sharp'
 /** Bitmap edge lengths bundled in the tray icon: 16 px at 100 % through 400 % display scale. */
 export const TRAY_ICON_SIZES = [16, 20, 24, 32, 40, 48, 64] as const
 
-/** Vector source and committed output of the tray icon. */
+/** Vector source and committed outputs of the tray icon. */
 export const TRAY_ICON_PATHS = {
   source: fileURLToPath(new URL('../resources/icon-windows.svg', import.meta.url)),
   output: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)),
+  linuxOutput: fileURLToPath(new URL('../resources/tray-linux.png', import.meta.url)),
 } as const
+
+/** Bitmap edge the Linux system tray renders; panels scale this bitmap down to their nominal size. */
+export const LINUX_TRAY_ICON_SIZE = 64 as const
 
 /** Coordinate space of the vector source; sharp's SVG density is scaled against it. */
 const SOURCE_EDGE = 1024
@@ -117,7 +121,9 @@ function pngDimensions(png: Buffer): { width: number; height: number } {
 async function main(): Promise<void> {
   const entries = await renderTrayIconEntries(await readFile(TRAY_ICON_PATHS.source))
   await writeFile(TRAY_ICON_PATHS.output, packIco(entries))
-  console.info(`tray icon: wrote ${TRAY_ICON_PATHS.output} with ${entries.map(entry => String(entry.size)).join(', ')} px bitmaps`)
+  const linux = entries.find(entry => entry.size === LINUX_TRAY_ICON_SIZE) ?? entries[entries.length - 1]!
+  await writeFile(TRAY_ICON_PATHS.linuxOutput, linux.png)
+  console.info(`tray icon: wrote ${TRAY_ICON_PATHS.output} with ${entries.map(entry => String(entry.size)).join(', ')} px bitmaps and ${TRAY_ICON_PATHS.linuxOutput} at ${String(linux.size)} px`)
 }
 
 if (process.argv[1] !== undefined && import.meta.filename === resolve(process.argv[1])) await main()

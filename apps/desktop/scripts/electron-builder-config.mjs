@@ -20,7 +20,7 @@ import {
   resolveWindowsUpdatePublisher,
   scrubWindowsSigningEnvironment,
 } from './windows-sign.mjs'
-import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
+import { resolveDesktopAutoUpdateConfig, resolveDesktopUpdateChannel } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
 import { resolveDesktopBuildVersion } from './desktop-build-version.mjs'
 import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
@@ -34,6 +34,20 @@ import {
   verifyMacOSAppUpdateConfig,
   writeMacOSAppUpdateConfig,
 } from './macos-app-update-config.mjs'
+
+/**
+ * Read one required GitHub provider setting without accepting whitespace-only values.
+ * @param {NodeJS.ProcessEnv} env Packaging environment.
+ * @param {string} name Setting to read.
+ * @returns {string} Trimmed GitHub owner or repository name.
+ */
+function requiredGitHubEnvironmentValue(env, name) {
+  const value = env[name]?.trim()
+  if (value === undefined || value === '') {
+    throw new Error(`desktop package: ${name} must be set to the GitHub update provider value`)
+  }
+  return value
+}
 
 /**
  * Create electron-builder configuration from one release environment.
@@ -66,6 +80,7 @@ export function createElectronBuilderConfig(
   if (skipNotarization && (unsigned || resolvedPlatform !== 'darwin')) throw new Error('Skipping notarization requires a signed macOS build')
   const packagesMacOS = targetPlatform === 'darwin' || (targetPlatform === undefined && hostPlatform === 'darwin')
   const packagesWindows = resolvedPlatform === 'win32'
+  const packagesLinux = resolvedPlatform === 'linux'
   const policy = packagesMacOS && unsigned ? undefined : resolveDesktopPolicyEnvironment(env)
   if (resolvedPlatform === 'win32') installWindowsDirectoryInstaller()
   const macOSSigning = packagesMacOS && !unsigned ? resolveMacOSSigningEnvironment(env) : undefined
@@ -76,6 +91,10 @@ export function createElectronBuilderConfig(
   let dshDestination
   let windowsCode = []
   const unpack = ['**/*.{node,dylib,dll,so,exe}', '**/*.so.*', '**/spawn-helper', '**/@vscode/ripgrep-*/bin/rg',
+    // The Linux sandbox's Landlock launcher carries no extension, so the extension rules above leave it
+    // inside app.asar, where execve fails with ENOTDIR. That silently disables the backend that confines
+    // Linux commands when bwrap cannot create a user namespace (Ubuntu 24.04 restricts them by default).
+    '**/node_modules/@deepseek-ai/node-addon-system-*/bin/landlock-run',
     `**/node_modules/@deepseek-ai/libreoffice-kit-${resolvedPlatform}-${resolvedArch}/**/*`,
     // LaunchServices opens the Computer Use helper as an application, so every file of its bundles stays on disk.
     // Both architectures ship: they form one notarized payload whose manifest staging verifies as a whole.
@@ -99,7 +118,9 @@ export function createElectronBuilderConfig(
   if (windowsSigner !== undefined) {
     installWindowsNsisBootstrapSigner({ sign: windowsSigner })
   }
-  const update = unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
+  // GitHub Releases carry their own update feed; this mode embeds a GitHub provider instead of the generic COS one.
+  const githubProvider = !unsigned && env.DSH_DESKTOP_UPDATE_PROVIDER === 'github'
+  const update = githubProvider || unsigned ? undefined : resolveDesktopAutoUpdateConfig(env, resolvedPlatform, resolvedArch)
   if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
   // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
   // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -111,7 +132,7 @@ export function createElectronBuilderConfig(
     protocols: [{ name: 'DeepSeek Harness', schemes: ['dsh'] }],
     extraMetadata: {
       dshDesktopAppId: appId,
-      dshDesktopUpdateChannel: update?.channel ?? 'nightly',
+      dshDesktopUpdateChannel: githubProvider ? resolveDesktopUpdateChannel(env) : update?.channel ?? 'nightly',
       ...(policy === undefined ? {} : { dshMandatoryUpdatePolicy: policy }),
       ...buildVersion === productVersion ? {} : { version: buildVersion },
       ...packaged === undefined ? {} : { dshBuildCommit: packaged.commit, dshBuildDirty: packaged.dirty },
@@ -162,6 +183,8 @@ export function createElectronBuilderConfig(
       { from: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)), to: 'icon.png' },
       // Windows tray bitmaps; macOS keeps the Dock and ships no menu bar icon.
       ...(packagesWindows ? [{ from: fileURLToPath(new URL('../resources/tray-windows.ico', import.meta.url)), to: 'tray.ico' }] : []),
+      // Linux hides to the tray on close, the same way Windows does.
+      ...(packagesLinux ? [{ from: fileURLToPath(new URL('../resources/tray-linux.png', import.meta.url)), to: 'tray.png' }] : []),
     ],
     mac: {
       icon: fileURLToPath(new URL('../resources/icon-macos.png', import.meta.url)),
@@ -255,8 +278,21 @@ export function createElectronBuilderConfig(
       target: ['nsis'],
     },
     linux: {
+      // electron-builder expands ${arch} to x86_64/amd64 for AppImage and deb; pin the shared pipeline naming instead.
+      artifactName: `deepseek-harness-\${version}-linux-x64${output.suffix}.\${ext}`,
+      // AppImageUpdater installs over the running APPIMAGE path, so the payload executable name stays fixed.
+      executableName: 'deepseek-harness',
+      // Linux keeps the Windows square icon; macOS artwork follows its rounded platform style instead.
+      icon: fileURLToPath(new URL('../resources/icon-windows.png', import.meta.url)),
       category: 'Development',
-      target: ['AppImage'],
+      synopsis: 'Agent harness for DeepSeek models',
+      description: 'Electron desktop shell for a bundled dsh runtime and external plugins',
+      // fpm writes this into the Debian control file; the package author has no public e-mail address.
+      maintainer: 'Hangzhou DeepSeek Artificial Intelligence Co., Ltd.',
+      // Name the .desktop file after package.json's desktopName so Electron's app_id matches StartupWMClass.
+      syncDesktopName: true,
+      // The AppImage owns auto-update; the deb is a website download replaced by reinstalling.
+      target: ['AppImage', 'deb'],
     },
     nsis: {
       uninstallDisplayName: '${productName}',
@@ -271,6 +307,13 @@ export function createElectronBuilderConfig(
       differentialPackage: true,
     },
     detectUpdateChannel: false,
-    publish: update === undefined ? null : [{ provider: 'generic', url: update.publicUrl, channel: update.channel }],
+    publish: githubProvider
+      ? [{
+        provider: 'github',
+        owner: requiredGitHubEnvironmentValue(env, 'DSH_DESKTOP_GITHUB_OWNER'),
+        repo: requiredGitHubEnvironmentValue(env, 'DSH_DESKTOP_GITHUB_REPO'),
+        channel: resolveDesktopUpdateChannel(env),
+      }]
+      : update === undefined ? null : [{ provider: 'generic', url: update.publicUrl, channel: update.channel }],
   }
 }

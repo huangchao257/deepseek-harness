@@ -1601,6 +1601,7 @@ export function desktopUpdateReadyConfirmation(
 ): { message: string; detail: string } {
   return {
     message: formatDesktopMessage(messages.updateDownloadedTitle, { version }),
-    detail: platform === 'win32' ? messages.updateDownloadedDetailWindows : messages.updateDownloadedDetail,
+    // The NSIS installer and the AppImage replacement both close the app and relaunch it automatically.
+    detail: platform === 'win32' || platform === 'linux' ? messages.updateDownloadedDetailWindows : messages.updateDownloadedDetail,
   }
 }

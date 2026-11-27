@@ -1,0 +1,22 @@
+# Bilingual-pair consistency record for 2026-11-18-linux-desktop-release-identity.md (docs/i18n/README.md): per heading
+# section, a hash of its English and Chinese blocks outside code blocks and generated regions.
+# After editing either side, bring the other along and re-record with:
+#   pnpm run verify-translation-pairing --write .agents/notes/implemented/architecture/2026-11-18-linux-desktop-release-identity.md
+/agent-note-linux-desktop-release-identity:
+  en: 70da70f4a9326a03
+  zh: 102f5b0d350c8c4e
+/agent-note-linux-desktop-release-identity/problem:
+  en: 6e9c99fa4cec8012
+  zh: 464ac677e8e0aae7
+/agent-note-linux-desktop-release-identity/decision:
+  en: cc4f4b04039ce068
+  zh: 80f50d8cd387ba0d
+/agent-note-linux-desktop-release-identity/ownership:
+  en: 79376a4d7540b2d8
+  zh: 1964b768c76db5a6
+/agent-note-linux-desktop-release-identity/alternatives-considered:
+  en: fc125ab834e14f94
+  zh: 20a71e017223efff
+/agent-note-linux-desktop-release-identity/consequences:
+  en: f85de22a6f9bfd00
+  zh: 227cac537df7c23f

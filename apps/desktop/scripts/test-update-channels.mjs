@@ -1,5 +1,5 @@
 /** Qualify built channel transitions with Electron and the pinned updater, without installing. */
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { spawn } from 'node:child_process'
@@ -7,13 +7,23 @@ import { fileURLToPath } from 'node:url'
 import electron from 'electron'
 import { recordVerifiedVersions } from '../tests/updates/electron-updater/versions.mjs'
 
-if (!['win32', 'darwin'].includes(process.platform)) throw new Error('Qualification requires Windows or macOS')
+if (!['win32', 'darwin', 'linux'].includes(process.platform)) throw new Error('Qualification requires Windows, macOS or Linux')
 if (process.argv.slice(2).some(arg => arg !== '--record')) throw new Error('Usage: test-update-channels.mjs [--record]')
 
 const root = await mkdtemp(join(tmpdir(), 'desktop-channel-'))
 const environment = { ...process.env, DSH_CHANNEL_TEST_ROOT: root }
 delete environment.ELECTRON_RUN_AS_NODE
-const child = spawn(electron, [fileURLToPath(new URL('../tests/updates/electron-updater/qualification.mjs', import.meta.url))], {
+// The qualification host has no display; Linux qualification runs the offscreen platform.
+const arguments_ = process.platform === 'linux'
+  ? ['--ozone-platform=headless', '--no-sandbox', fileURLToPath(new URL('../tests/updates/electron-updater/qualification.mjs', import.meta.url))]
+  : [fileURLToPath(new URL('../tests/updates/electron-updater/qualification.mjs', import.meta.url))]
+if (process.platform === 'linux') {
+  // AppImageUpdater downloads against the running AppImage path; qualification never installs over it.
+  const appImage = join(root, 'qualification.AppImage')
+  await writeFile(appImage, 'inert')
+  environment.APPIMAGE = appImage
+}
+const child = spawn(electron, arguments_, {
   env: environment, stdio: 'inherit', windowsHide: true,
 })
 let timedOut = false

@@ -102,6 +102,36 @@ describe('installer preparation preserves application dependencies', () => {
     expect(config.artifactName).toBe('deepseek-harness-${version}-${os}-${arch}-unsigned.${ext}')
   })
 
+  it('pins signed Linux package metadata and artifact naming', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: 'com.deepseek.dsh',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+      DSH_DESKTOP_TARGET_PLATFORM: 'linux',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+      DSH_DESKTOP_UNSIGNED: '0',
+      DOWNLOAD_TEST_ORIGIN: 'https://desktop-updates.example.com',
+      DOWNLOAD_TEST_RELEASE_ID: '0123456789abcdef0123456789abcdef',
+    }, 'linux', 'x64')
+    expect(config.linux.target).toEqual(['AppImage', 'deb'])
+    expect(config.linux.executableName).toBe('deepseek-harness')
+    // The template keeps the literal ${version} and ${ext} macros for electron-builder to expand.
+    expect(config.linux.artifactName).toBe('deepseek-harness-${version}-linux-x64.${ext}')
+    expect(config.linux.category).toBe('Development')
+    expect(config.linux.maintainer).toBe('Hangzhou DeepSeek Artificial Intelligence Co., Ltd.')
+    expect(config.linux.syncDesktopName).toBe(true)
+    const parsed: unknown = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+    const manifest = parsed as { version: string }
+    // app-builder-lib leaves expandArtifactNamePattern unexported; the pinned literals reduce
+    // the expansion to ${version} and ${ext}.
+    const artifactName = (ext: string) => config.linux.artifactName
+      .replaceAll('${version}', manifest.version)
+      .replaceAll('${ext}', ext)
+    expect(artifactName('AppImage')).toBe(`deepseek-harness-${manifest.version}-linux-x64.AppImage`)
+    expect(artifactName('deb')).toBe(`deepseek-harness-${manifest.version}-linux-x64.deb`)
+  })
+
   it('packages every preload entry point the shell loads', async () => {
     const { readdirSync, readFileSync } = await import('node:fs')
     const sourceDirectory = new URL('../src/', import.meta.url)
@@ -123,5 +153,37 @@ describe('installer preparation preserves application dependencies', () => {
     }, 'darwin', 'arm64')
     const packaged = new Set(config.files.filter((entry): entry is string => typeof entry === 'string'))
     for (const name of referenced) expect(packaged.has(`lib/${name}`)).toBe(true)
+  })
+
+  it('embeds the GitHub provider in the publish config when selected', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    const config = createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: 'com.deepseek.dsh',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+      DSH_DESKTOP_TARGET_PLATFORM: 'linux',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+      DSH_DESKTOP_UNSIGNED: '0',
+      DSH_DESKTOP_UPDATE_PROVIDER: 'github',
+      DSH_DESKTOP_GITHUB_OWNER: 'deepseek-ai',
+      DSH_DESKTOP_GITHUB_REPO: 'deepseek-harness',
+      DSH_DESKTOP_UPDATE_CHANNEL: 'stable',
+    }, 'linux', 'x64')
+    expect(config.publish).toEqual([{ provider: 'github', owner: 'deepseek-ai', repo: 'deepseek-harness', channel: 'stable' }])
+    expect(config.extraMetadata.dshDesktopUpdateChannel).toBe('stable')
+  })
+
+  it('rejects the GitHub provider without owner or repository settings', async () => {
+    const { createElectronBuilderConfig } = await import('../scripts/electron-builder-config.mjs')
+    expect(() => createElectronBuilderConfig({
+      DSH_DESKTOP_APP_ID: 'com.deepseek.dsh',
+      DSH_DESKTOP_MANDATORY_UPDATE_TEST_ORIGIN: 'https://policy.example.com',
+      DSH_DESKTOP_MANDATORY_UPDATE_CONFIG: JSON.stringify({ allowedAuthOrigins: ['https://login.example.com'] }),
+      DSH_DESKTOP_TARGET_PLATFORM: 'linux',
+      DSH_DESKTOP_TARGET_ARCH: 'x64',
+      DSH_DESKTOP_UNSIGNED: '0',
+      DSH_DESKTOP_UPDATE_PROVIDER: 'github',
+      DSH_DESKTOP_UPDATE_CHANNEL: 'nightly',
+    }, 'linux', 'x64')).toThrow('DSH_DESKTOP_GITHUB_OWNER')
   })
 })

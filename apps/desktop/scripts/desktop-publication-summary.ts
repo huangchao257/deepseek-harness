@@ -37,7 +37,7 @@ export async function desktopPublicationSummary(
     for await (const chunk of bytes) { size += chunk.length; hash.update(chunk) }
     files.push(row(link(url(file.key), file.filename), `${size} 字节 | ${code(hash.digest('hex'))}`))
   }
-  const installerExtension = plan.target === 'win-x64' ? '.exe' : '.dmg'
+  const installerExtension = plan.target === 'win-x64' ? '.exe' : plan.target === 'linux-x64' ? '.AppImage' : '.dmg'
   const installers = plan.artifacts.filter(file => !file.channelMetadata && file.filename.endsWith(installerExtension))
   const feeds = plan.artifacts.filter(file => file.channelMetadata)
   const runUrl = `https://github.com/${source.repository}/actions/runs/${source.runId}/attempts/${source.attempt}`
@@ -59,7 +59,7 @@ export async function desktopPublicationSummary(
     row('下载地址预览', `${installers.map(file => link(url(file.key))).join('<br>')}<br>发布后的目标地址，审批前不保证可下载。`),
     row('升级 YAML', `${feeds.map(file => link(url(file.key))).join('<br>')}<br>本次发布将更新此文件；审批前可能不存在或仍指向旧版本。`),
     row('打包来源', `${link(runUrl, `查看打包运行 #${source.runId} · 第 ${source.attempt} 次尝试`)}<br>源码：${code(`${source.sourceRef} @ ${source.commit}`)}<br>打包机器：${code(source.runnerName)}`),
-    row('签名与公证', plan.target === 'win-x64' ? 'EXE 签名校验通过' : 'DMG 校验通过<br>ZIP 内应用校验通过'),
+    row('签名与公证', plan.target === 'win-x64' ? 'EXE 签名校验通过' : plan.target === 'linux-x64' ? 'AppImage 产物清单校验通过' : 'DMG 校验通过<br>ZIP 内应用校验通过'),
     ...(uploadWebsite && plan.environment === 'production' ? [row('官网固定安装包',
       `${link(desktopWebsiteInstallerUrl(plan.target))}<br>替换为版本 ${code(plan.version)}；已有安装包会被替换，无防降级保护；官网上传与刷新在后续 job 中执行，可能需另行审批。`)] : []),
     row('Git tag', tag), '', '### 批准后将执行', '',

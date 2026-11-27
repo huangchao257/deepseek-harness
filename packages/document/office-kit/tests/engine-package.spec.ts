@@ -132,3 +132,19 @@ it('propagates permission errors while checking the kit installation', () => {
   })
   expect(thrownBy(() => fixture.resolveEnginePackage(fixture.name))).toBe(denied)
 })
+
+it('treats an ASAR null result for an absent entry as absent', () => {
+  const fixture = engineTree()
+  const paths = fixture.kit.resolve.paths(fixture.name)
+  const first = paths?.[0]
+  if (first === undefined) throw new Error('Fixture package must have Node resolution paths')
+  // Electron's ASAR file system returns null where Node returns undefined for an absent entry.
+  let probed = 0
+  vi.mocked(lstatSync).mockImplementation(((path: string) => {
+    probed += 1
+    return path === join(first, fixture.name) ? null : undefined
+  }) as typeof lstatSync)
+  const error = thrownBy(() => fixture.resolveEnginePackage(fixture.name))
+  expect(error).toMatchObject({ code: 'MODULE_NOT_FOUND' })
+  expect(probed).toBeGreaterThan(0)
+})

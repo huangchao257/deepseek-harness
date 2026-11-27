@@ -8,7 +8,12 @@ import { join } from 'node:path'
  * @param destination - Physical runtime/cli directory prepared for the application.
  * @param platform - Target Desktop operating system.
  */
-export function prepareDesktopCli(destination: string, platform: 'darwin' | 'win32'): void {
+export function prepareDesktopCli(destination: string, platform: 'darwin' | 'win32' | 'linux'): void {
+  if (platform === 'linux') {
+    // Linux resolves no fixed launcher from its install layout: the AppImage mount is transient,
+    // so command installation generates a launcher under ~/.local/share/deepseek-harness/cli instead.
+    return
+  }
   const name = platform === 'win32' ? 'dsh.cmd' : 'dsh'
   const command = join(destination, 'bin', name)
   mkdirSync(join(destination, 'bin'), { recursive: true })

@@ -319,37 +319,6 @@ it('routes embedded input once, follows rebindings, and guards native window clo
 })
 
 it.each([
-  ['browser.new', 'KeyT'], ['session.new', 'KeyN'],
-])('forwards Linux %s from embedded frames while leaving main-document input to the DOM', async (id, code) => {
-  const f = await fixture('linux')
-  const initial = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet,
-    [{ id, defaults: desktopDefaults({ code, modifiers: ['primary'] }) }])
-  const input = { modifiers: ['control'], type: 'keyDown', code, key: code.slice(3).toLowerCase(),
-    control: true, meta: false, alt: false, shift: false, isAutoRepeat: false, isComposing: false }
-  const preventDefault = vi.fn()
-  f.contents.send.mockClear()
-  f.contents.emit('before-input-event', { preventDefault }, input)
-  expect(preventDefault).not.toHaveBeenCalled()
-  expect(f.contents.send).not.toHaveBeenCalled()
-
-  Object.assign(f.contents, { focusedFrame: { name: 'browser', parent: f.frame } })
-  f.contents.emit('before-input-event', { preventDefault }, input)
-  expect(preventDefault).toHaveBeenCalledOnce()
-  expect(f.contents.send).toHaveBeenCalledExactlyOnceWith(DESKTOP_IPC.shortcutsInput,
-    expect.objectContaining({ kind: 'iframe', frameName: 'browser', code, revision: initial.revision }))
-  f.contents.emit('before-input-event', { preventDefault }, { ...input, type: 'keyUp' })
-  expect(f.contents.send).toHaveBeenCalledOnce()
-
-  const cleared = await f.call<ShortcutSaveResult>(DESKTOP_IPC.shortcutsEdit,
-    { type: 'set', id, binding: null }, initial.revision)
-  expect(cleared.status).toBe('saved')
-  preventDefault.mockClear(); f.contents.send.mockClear()
-  f.contents.emit('before-input-event', { preventDefault }, input)
-  expect(preventDefault).not.toHaveBeenCalled()
-  expect(f.contents.send).not.toHaveBeenCalled()
-})
-
-it.each([
   ['ArrowUp', 'Command+Up'], ['ArrowDown', 'Command+Down'],
   ['ArrowLeft', 'Command+Left'], ['ArrowRight', 'Command+Right'],
 ])('uses the Electron accelerator for a saved %s binding', async (code, accelerator) => {
@@ -389,7 +358,7 @@ it('refreshes the native menu only when its accelerator or availability changes'
   expect(f.updateMenu).toHaveBeenCalledTimes(3)
 })
 
-it.each(['macos', 'windows'] as const)('prioritizes %s custom editing bindings before both main and embedded frame handlers', async (platform) => {
+it.each(['macos', 'windows', 'linux'] as const)('prioritizes %s custom editing bindings before both main and embedded frame handlers', async (platform) => {
   const f = await fixture(platform)
   const initial = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet,
     [{ id: 'session.new', defaults: desktopDefaults({ code: 'KeyN', modifiers: ['primary'] }) }])
@@ -397,7 +366,7 @@ it.each(['macos', 'windows'] as const)('prioritizes %s custom editing bindings b
     { type: 'set', id: 'session.new', binding: { code: 'KeyC', modifiers: ['primary'] } }, initial.revision)
   expect(saved.status).toBe('saved')
   const input = { modifiers: [], type: 'keyDown', code: 'KeyC', key: 'c', meta: platform === 'macos',
-    control: platform === 'windows', alt: false, shift: false, isAutoRepeat: false, isComposing: false }
+    control: platform !== 'macos', alt: false, shift: false, isAutoRepeat: false, isComposing: false }
   const preventDefault = vi.fn()
   const press = (changes = {}) => f.contents.emit('before-input-event', { preventDefault }, { ...input, ...changes })
   f.contents.send.mockClear()
@@ -429,7 +398,7 @@ it.each(['macos', 'windows'] as const)('prioritizes %s custom editing bindings b
   expect(f.contents.setIgnoreMenuShortcuts).toHaveBeenLastCalledWith(false)
 })
 
-it.each(['macos', 'windows'] as const)('intercepts complete %s chords once and leaves their first key untouched', async (platform) => {
+it.each(['macos', 'windows', 'linux'] as const)('intercepts complete %s chords once and leaves their first key untouched', async (platform) => {
   const f = await fixture(platform)
   const initial = await f.call<ShortcutConfigSnapshot>(DESKTOP_IPC.shortcutsGet,
     [{ id: 'page.close', defaults: desktopDefaults({ code: 'KeyW', modifiers: ['primary'] }) }])

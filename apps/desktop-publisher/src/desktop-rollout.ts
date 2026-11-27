@@ -40,8 +40,7 @@ export interface DesktopRolloutPlan {
 export async function prepareDesktopRollout(directory: string, manifest: DesktopRetainedManifest,
   environment: NodeJS.ProcessEnv): Promise<DesktopRolloutPlan> {
   const source = manifest.source
-  const windows = source.target === 'win-x64'
-  const platform = windows ? 'win32' : 'darwin'
+  const platform = source.target === 'win-x64' ? 'win32' : source.target === 'linux-x64' ? 'linux' : 'darwin'
   const update = resolveDesktopUploadConfig({ ...environment, DSH_DESKTOP_UPDATE_CHANNEL: source.channel },
     platform, source.target === 'mac-arm64' ? 'arm64' : 'x64')
   if (update.environment !== source.preset) throw new Error('desktop rollout: environment differs from original package')
@@ -54,7 +53,7 @@ export async function prepareDesktopRollout(directory: string, manifest: Desktop
     throw new Error('desktop rollout: retained update metadata differs from manifest')
   }
   const parsed = metadata(contents)
-  const payload = `deepseek-harness-${source.version}-${source.target}.${windows ? 'exe' : 'zip'}`
+  const payload = `deepseek-harness-${source.version}-${source.target}.${source.target === 'win-x64' ? 'exe' : source.target === 'linux-x64' ? 'AppImage' : 'zip'}`
   const file = manifest.files.find(entry => entry.name === payload)
   const entry = parsed.files[0]
   if (parsed.version !== source.version || entry.url !== payload || !file

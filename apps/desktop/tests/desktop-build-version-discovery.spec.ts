@@ -89,4 +89,17 @@ describe('desktop build version discovery', () => {
     await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target: 'win-x64', environment: {}, date: DATE, artifactsRoot }))
       .resolves.toBe(`${PRERELEASE}.${DATE}.3`)
   })
+
+  it('numbers after the highest local Linux AppImage and deb artifacts', async () => {
+    const artifactsRoot = await artifactsWith([
+      `deepseek-harness-${PRERELEASE}.${DATE}.3-linux-x64.AppImage`,
+      `deepseek-harness-${PRERELEASE}.${DATE}.3-linux-x64.deb`,
+      `deepseek-harness-${PRERELEASE}.${DATE}.8-linux-x64-unsigned.AppImage`,
+    ])
+    await expect(suggestDesktopBuildVersion({ productVersion: PRERELEASE, target: 'linux-x64', environment: {}, date: DATE, artifactsRoot }))
+      .resolves.toBe(`${PRERELEASE}.${DATE}.9`)
+    await expect(suggestDesktopBuildVersion({ productVersion: STABLE, target: 'linux-x64', environment: {}, date: DATE,
+      artifactsRoot: await artifactsWith([`deepseek-harness-${STABLE}-test.${DATE}.2-linux-x64.deb`]) }))
+      .resolves.toBe(`${STABLE}-test.${DATE}.3`)
+  })
 })

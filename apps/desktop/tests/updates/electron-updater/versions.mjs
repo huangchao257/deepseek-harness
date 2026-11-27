@@ -22,7 +22,7 @@ export function installedVersions() {
  * @returns Missing or mismatched platform records.
  */
 export function versionFailures(records, installed) {
-  return ['windows', 'macos'].filter(platform => {
+  return ['windows', 'macos', 'linux'].filter(platform => {
     const record = records?.[platform]
     return !record || Object.keys(record).length !== Object.keys(installed).length
       || Object.entries(installed).some(([name, version]) => record[name] !== version)
@@ -39,8 +39,8 @@ export async function readVerifiedVersions() {
  * @returns After atomically replacing the record file.
  */
 export async function recordVerifiedVersions() {
-  const platform = { win32: 'windows', darwin: 'macos' }[process.platform]
-  if (!platform) throw new Error('Qualification records require Windows or macOS')
+  const platform = { win32: 'windows', darwin: 'macos', linux: 'linux' }[process.platform]
+  if (!platform) throw new Error('Qualification records require Windows, macOS or Linux')
   const records = await readVerifiedVersions()
   records[platform] = installedVersions()
   const temporary = new URL(`./verified-versions.${randomUUID()}.tmp`, import.meta.url)

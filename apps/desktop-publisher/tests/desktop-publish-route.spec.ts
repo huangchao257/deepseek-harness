@@ -19,13 +19,25 @@ it('routes the exact successful attempt to its registered machine', () => {
 })
 
 it.each(['test', 'production'])('explains how to rebuild debugging packages for %s', (preset) => {
-  for (const [qualification, remedy] of [['unsigned', 'signing=signed'], ['unnotarized', '取消勾选“跳过公证”']]) {
+  for (const [qualification, remedy] of [['unsigned', '默认的签名发布模式'], ['unnotarized', '取消勾选“跳过公证”']]) {
     const f = fixture()
     f.source.preset = preset
     f.source.qualification = qualification!
     expect(() => resolveDesktopPublishRoute('owner/repo', f.run, { source: f.source }, f.jobs, f.routes)).toThrow(remedy)
     expect(() => resolveDesktopPublishRoute('owner/repo', f.run, { source: f.source }, f.jobs, f.routes)).toThrow('重跑当前发布任务无效')
   }
+})
+
+it('routes a released Linux package to its registered machine', () => {
+  const f = fixture()
+  f.run.path = '.github/workflows/linux-package.yml'
+  f.source.target = 'linux-x64'
+  f.source.qualification = 'released'
+  const routes = { mini: { label: 'dsh-linux', target: 'linux-x64' } }
+  expect(resolveDesktopPublishRoute('owner/repo', f.run, { source: f.source }, f.jobs, routes))
+    .toMatchObject({ target: 'linux-x64', runnerLabel: 'dsh-linux' })
+  f.source.qualification = 'unsigned'
+  expect(() => resolveDesktopPublishRoute('owner/repo', f.run, { source: f.source }, f.jobs, routes)).toThrow(/未签名/u)
 })
 
 it.each(['attempt', 'repository', 'commit', 'mode', 'runner', 'workflow'] as const)('rejects mismatched %s evidence', (field) => {

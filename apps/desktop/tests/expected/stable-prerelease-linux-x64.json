@@ -1,0 +1,38 @@
+[
+  {
+    "environment": "test",
+    "version": "1.2.3-alpha.1",
+    "keys": [
+      "dsh-desk/0123456789abcdef0123456789abcdef/bin/linux-x64/stable/deepseek-harness-1.2.3-alpha.1-linux-x64.AppImage",
+      "dsh-desk/0123456789abcdef0123456789abcdef/bin/linux-x64/stable/deepseek-harness-1.2.3-alpha.1-linux-x64.deb",
+      "dsh-desk/0123456789abcdef0123456789abcdef/feeds/linux-x64/stable-linux.yml"
+    ]
+  },
+  {
+    "environment": "test",
+    "version": "1.2.3-rc.1",
+    "keys": [
+      "dsh-desk/0123456789abcdef0123456789abcdef/bin/linux-x64/stable/deepseek-harness-1.2.3-rc.1-linux-x64.AppImage",
+      "dsh-desk/0123456789abcdef0123456789abcdef/bin/linux-x64/stable/deepseek-harness-1.2.3-rc.1-linux-x64.deb",
+      "dsh-desk/0123456789abcdef0123456789abcdef/feeds/linux-x64/stable-linux.yml"
+    ]
+  },
+  {
+    "environment": "production",
+    "version": "1.2.3-alpha.1",
+    "keys": [
+      "dsh-desk/bin/linux-x64/stable/deepseek-harness-1.2.3-alpha.1-linux-x64.AppImage",
+      "dsh-desk/bin/linux-x64/stable/deepseek-harness-1.2.3-alpha.1-linux-x64.deb",
+      "dsh-desk/feeds/linux-x64/stable-linux.yml"
+    ]
+  },
+  {
+    "environment": "production",
+    "version": "1.2.3-rc.1",
+    "keys": [
+      "dsh-desk/bin/linux-x64/stable/deepseek-harness-1.2.3-rc.1-linux-x64.AppImage",
+      "dsh-desk/bin/linux-x64/stable/deepseek-harness-1.2.3-rc.1-linux-x64.deb",
+      "dsh-desk/feeds/linux-x64/stable-linux.yml"
+    ]
+  }
+]

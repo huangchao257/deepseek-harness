@@ -20,11 +20,11 @@ it('admits modified Web combinations and refuses two-key chords', () => {
   expect(isWebBindingAllowed({ code: 'KeyB', secondCode: 'KeyJ', modifiers: [] }, 'macos')).toBe(false)
 })
 
-it('leaves Linux terminal control-W and control-R with the terminal while dispatching other bindings', () => {
-  for (const [code, modifiers, status] of [
-    ['KeyW', ['control'], 'pass'], ['KeyR', ['control'], 'pass'], ['KeyB', ['control'], 'handled'],
-    ['KeyB', ['alt'], 'handled'],
-    ['KeyB', ['control', 'alt'], 'handled'], ['KeyB', ['control', 'shift'], 'handled'],
+it('prioritizes Linux desktop terminal bindings including control-W and control-R', () => {
+  for (const [code, modifiers] of [
+    ['KeyW', ['control']], ['KeyR', ['control']], ['KeyB', ['control']],
+    ['KeyB', ['alt']],
+    ['KeyB', ['control', 'alt']], ['KeyB', ['control', 'shift']],
   ] as const) {
     const registry = new ShortcutRegistry('desktop', 'linux')
     const run = vi.fn(), consume = vi.fn()
@@ -32,9 +32,9 @@ it('leaves Linux terminal control-W and control-R with the terminal while dispat
       resolve: () => ({ status: 'handled', run }) }))
     expect(registry.dispatch({ ...gesture, code, control: modifiers.some(value => value === 'control'),
       meta: false, alt: modifiers.some(value => value === 'alt'),
-      shift: modifiers.some(value => value === 'shift') }, { ...context, region: 'terminal' }, consume).status).toBe(status)
-    expect(run).toHaveBeenCalledTimes(status === 'handled' ? 1 : 0)
-    expect(consume).toHaveBeenCalledTimes(status === 'handled' ? 1 : 0)
+      shift: modifiers.some(value => value === 'shift') }, { ...context, region: 'terminal' }, consume).status).toBe('handled')
+    expect(run).toHaveBeenCalledOnce()
+    expect(consume).toHaveBeenCalledOnce()
   }
 })
 
@@ -96,10 +96,25 @@ describe('physical key registry', () => {
       } }))).toThrow('Unsupported Web')
     expect(() => registry.register(command({ id: 'system.copy' as ShortcutCommandId,
       defaults: {
+        'web:macos': { code: 'KeyC', modifiers: ['primary'] },
+        'web:windows': { code: 'KeyC', modifiers: ['primary'] },
+        'web:linux': { code: 'KeyC', modifiers: ['primary'] },
+      } }))).toThrow('Unsupported Web')
+    // Desktop platforms accept reserved combinations and two-key chords since scoped interception.
+    const offCopy = registry.register(command({ id: 'system.copy' as ShortcutCommandId,
+      defaults: {
         'desktop:macos': { code: 'KeyC', modifiers: ['primary'] },
         'desktop:windows': { code: 'KeyC', modifiers: ['primary'] },
         'desktop:linux': { code: 'KeyC', modifiers: ['primary'] },
-      } }))).toThrow('Reserved')
+      } }))
+    const offChord = registry.register(command({ id: 'editor.chord' as ShortcutCommandId,
+      defaults: {
+        'desktop:macos': { code: 'KeyA', secondCode: 'KeyB', modifiers: [] },
+        'desktop:windows': { code: 'KeyA', secondCode: 'KeyB', modifiers: [] },
+        'desktop:linux': { code: 'KeyA', secondCode: 'KeyB', modifiers: [] },
+      } }))
+    offCopy()
+    offChord()
     expect(registry.catalog.getSnapshot()).toHaveLength(1)
     const changed = vi.fn()
     registry.catalog.subscribe(changed)

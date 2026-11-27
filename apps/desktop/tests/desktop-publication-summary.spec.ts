@@ -31,6 +31,26 @@ it('shows production destinations and tag after approval with upload-byte finger
   expect(summary).not.toContain('/not-read/')
 })
 
+it('shows AppImage manifest verification for a linux production after approval', async () => {
+  const linuxSource: DesktopRetainedSource = { ...source, runnerName: 'linux-publisher', target: 'linux-x64', qualification: 'released' }
+  const linuxPlan: DesktopUploadPlan = { ...plan, target: 'linux-x64',
+    publicUrl: 'https://download.example.com/dsh-desk/feeds/linux-x64/', artifacts: [
+      { path: '/not-read/installer.AppImage', filename: 'deepseek-harness-1.0.0-linux-x64.AppImage', key: 'dsh-desk/bin/linux-x64/stable/deepseek-harness-1.0.0-linux-x64.AppImage',
+        contents: 'installer bytes', contentType: 'application/vnd.appimage', channelMetadata: false },
+      { path: '/not-read/stable-linux.yml', filename: 'stable-linux.yml', key: 'dsh-desk/feeds/linux-x64/stable-linux.yml',
+        contents: 'version: 1.0.0\n', contentType: 'application/yaml', channelMetadata: true },
+    ] }
+  const summary = await desktopPublicationSummary(linuxSource, linuxPlan, 'c'.repeat(64), false)
+  await expect(summary).toMatchFileSnapshot('./expected/publication-production-linux.md')
+  expect(summary).toContain('/stable/deepseek-harness-1.0.0-linux-x64.AppImage')
+  expect(summary).toContain('AppImage 产物清单校验通过')
+  expect(summary).toContain('https&#58;//download.example.com/dsh-desk/feeds/linux-x64/stable-linux.yml')
+  expect(summary).toContain(createHash('sha256').update('version: 1.0.0\n').digest('hex'))
+  expect(summary).not.toContain('EXE 签名校验通过')
+  expect(await desktopPublicationSummary(linuxSource, linuxPlan, 'c'.repeat(64), true))
+    .toContain('download.deepseek.com/desktop/dsh-latest-linux-x64.AppImage')
+})
+
 it('escapes runner display text without adding Markdown rows or HTML elements', async () => {
   const summary = await desktopPublicationSummary({ ...source, runnerName: 'runner|\n<script>`&"__win__![x](https://example.com/x.png)' }, plan, 'c'.repeat(64), false)
   expect(summary).toContain('runner&#124;&#10;&#60;script&#62;&#96;&#38;&#34;')

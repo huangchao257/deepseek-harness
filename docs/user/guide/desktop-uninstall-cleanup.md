@@ -2,7 +2,7 @@
 
 English | [中文](desktop-uninstall-cleanup.zh.md)
 
-Use this guide to uninstall DeepSeek Harness Desktop on macOS or Windows. Local data cleanup is optional.
+Use this guide to uninstall DeepSeek Harness Desktop on macOS, Windows or Linux. Local data cleanup is optional.
 
 ## 1. Uninstall the app
 
@@ -12,14 +12,15 @@ Quit DeepSeek Harness, then uninstall it using your platform's procedure:
 
 - **macOS:** Delete the app from Applications in Finder.
 - **Windows:** Uninstall it through Settings → Apps → Installed apps on Windows 11, or Control Panel → Programs → Programs and Features.
+- **Linux:** Delete the downloaded AppImage, or uninstall the deb package with `sudo apt remove deepseek-harness`.
 
 ## 2. Clean up local data
 
-This step is optional. If you want to clean up local data, select the script for your platform below, then paste and run it in Terminal on macOS or PowerShell on Windows.
+This step is optional. If you want to clean up local data, select the script for your platform below, then paste and run it in Terminal on macOS, PowerShell on Windows, or a terminal on Linux.
 
 The scripts permanently delete the current user's default Harness home and the Desktop data paths listed below, including sessions, credentials, settings, plugins, caches, and shared CLI state. If you configured `DSH_HOME`, inspect that directory separately before deleting it; the scripts still delete the default `~/.dsh`. Isolated development and test data directories are outside this cleanup scope.
 
-On Windows, the uninstaller normally removes the two application-data directories listed in the script but retains the Harness home. The script also handles those directories if uninstallation left files behind or retained app data.
+On Windows, the uninstaller normally removes the two application-data directories listed in the script but retains the Harness home. The script also handles those directories if uninstallation left files behind or retained app data. On Linux, the deb post-removal keeps the generated command directory and Harness home; the script removes them.
 
 ::: code-group
 
@@ -37,6 +38,16 @@ rm -rf -- \
   "$HOME/Library/Caches/@deepseek-aidsh-desktop-updater" \
   "$(getconf DARWIN_USER_CACHE_DIR)/com.deepseek.dsh" \
   "$(getconf DARWIN_USER_CACHE_DIR)/com.deepseek.dsh.helper"
+'
+```
+
+```sh [Linux]
+sh -c '
+rm -rf -- \
+  "$HOME/.dsh" \
+  "$HOME/.config/@deepseek-ai/dsh-desktop" \
+  "$HOME/.local/share/deepseek-harness" \
+  "$HOME/.local/bin/dsh"
 '
 ```
 
